@@ -1,0 +1,1734 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Recuperación - Tetra Pak</title>
+    
+    <!-- Firebase v9 SDK -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js';
+        import { getFirestore, collection, addDoc, getDocs, onSnapshot, query, orderBy, limit, where, deleteDoc, doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
+        
+        // Tu configuración de Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyBNx4SVs0PBYzTH6VKeC2Rt2or-jPNXShE",
+            authDomain: "marr-5c38a.firebaseapp.com",
+            databaseURL: "https://marr-5c38a-default-rtdb.firebaseio.com",
+            projectId: "marr-5c38a",
+            storageBucket: "marr-5c38a.firebasestorage.app",
+            messagingSenderId: "633276139248",
+            appId: "1:633276139248:web:cd3cb17c54cdfbb7cba435",
+            measurementId: "G-YQ72ETPVBQ"
+        };
+        
+        // Inicializar Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        
+        // Hacer disponibles globalmente
+        window.db = db;
+        window.firestore = {
+            collection, addDoc, getDocs, onSnapshot, query, orderBy, limit, where, deleteDoc, doc, setDoc, getDoc, updateDoc, serverTimestamp
+        };
+        
+        // Inicializar la aplicación cuando Firebase esté listo
+        window.initializeApp = function() {
+            updateConnectionStatus('connected');
+            loadAllData();
+            setupRealtimeListeners();
+        };
+        
+        // Llamar a la inicialización
+        setTimeout(() => window.initializeApp(), 1000);
+    </script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family: 'Arial','Segoe UI',sans-serif; background:#f5f7fa; color:#2c3e50; line-height:1.6; }
+        .header { background: linear-gradient(135deg,#003d82 0%,#0052CC 100%); color:white; padding:1rem 2rem; box-shadow:0 2px 10px rgba(0,0,0,0.15); }
+        .header-content { display:flex; align-items:center; justify-content:space-between; max-width:1400px; margin:0 auto; }
+        .logo-section { display:flex; align-items:center; gap:1rem; }
+        .logo { width:50px; height:50px; background:rgba(255,255,255,0.2); border:2px solid rgba(255,255,255,0.3); border-radius:8px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; font-size:1.2rem; }
+        .title-section h1{ font-size:1.5rem; font-weight:600; margin-bottom:0.2rem; }
+        .title-section h2{ font-size:0.9rem; opacity:0.8; font-weight:400; }
+        .time-info { text-align:right; font-size:0.9rem; }
+        .navigation { background:white; border-bottom:1px solid #e1e8ed; box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+        .nav-container { max-width:1400px; margin:0 auto; display:flex; }
+        .nav-button { padding:1rem 2rem; border:none; background:transparent; color:#5a6c7d; font-size:0.95rem; font-weight:500; cursor:pointer; border-bottom:3px solid transparent; transition:all 0.2s ease; display:flex; align-items:center; gap:0.5rem; }
+        .nav-button:hover { background:#f8f9fa; color:#0052CC; }
+        .nav-button.active { color:#0052CC; border-bottom-color:#0052CC; background:#f8f9fa; }
+        .main-content { max-width:1400px; margin:0 auto; padding:2rem; }
+        .page { display:none; }
+        .page.active { display:block; }
+        .card { background:white; border-radius:8px; padding:1.5rem; margin-bottom:2rem; box-shadow:0 1px 3px rgba(0,0,0,0.1); border:1px solid #e1e8ed; }
+        .card-header { display:flex; align-items:center; gap:0.75rem; margin-bottom:1.5rem; padding-bottom:1rem; border-bottom:1px solid #e1e8ed; }
+        .card-header h3{ color:#2c3e50; font-size:1.1rem; font-weight:600; margin:0; }
+        .card-icon { width:20px; height:20px; background:#0052CC; border-radius:4px; display:flex; align-items:center; justify-content:center; color:white; font-size:0.8rem; font-weight:bold; }
+        .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
+        .form-group { margin-bottom:1.25rem; }
+        .form-group.full-width { grid-column:1 / -1; }
+        label { display:block; margin-bottom:0.5rem; color:#34495e; font-weight:500; font-size:0.9rem; }
+        input, select, textarea { width:100%; padding:0.75rem; border:1px solid #d1d9e0; border-radius:6px; font-size:0.95rem; transition:border-color 0.2s ease; background:white; }
+        input:focus, select:focus, textarea:focus { outline:none; border-color:#0052CC; box-shadow:0 0 0 3px rgba(0,82,204,0.1); }
+        .btn { padding:0.75rem 1.5rem; border:none; border-radius:6px; font-size:0.9rem; cursor:pointer; transition:all 0.2s ease; font-weight:500; margin-right:0.5rem; margin-bottom:0.5rem; display:inline-flex; align-items:center; gap:0.5rem; }
+        .btn:disabled { background:#bdc3c7; cursor:not-allowed; }
+        .btn-primary { background:#0052CC; color:white; }
+        .btn-primary:hover:not(:disabled) { background:#003d82; }
+        .btn-success { background:#27ae60; color:white; }
+        .btn-success:hover:not(:disabled) { background:#229954; }
+        .btn-warning { background:#f39c12; color:white; }
+        .btn-warning:hover:not(:disabled) { background:#e67e22; }
+        .btn-danger { background:#e74c3c; color:white; }
+        .btn-danger:hover:not(:disabled) { background:#c0392b; }
+        .btn-outline { background:transparent; color:#0052CC; border:1px solid #0052CC; }
+        .btn-outline:hover:not(:disabled) { background:#0052CC; color:white; }
+        .stats-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:1.5rem; margin-bottom:2rem; }
+        .stat-card { background:white; padding:1.5rem; border-radius:8px; border-left:4px solid #0052CC; box-shadow:0 1px 3px rgba(0,0,0,0.1); }
+        .stat-value { font-size:2rem; font-weight:700; color:#2c3e50; margin-bottom:0.5rem; }
+        .stat-label { color:#7f8c8d; font-size:0.9rem; font-weight:500; }
+        .progress-container { margin:1rem 0; }
+        .progress-bar { background:#ecf0f1; border-radius:4px; height:8px; overflow:hidden; }
+        .progress-fill { height:100%; background:linear-gradient(90deg,#0052CC,#0066FF); transition:width 0.3s ease; border-radius:4px; }
+        .progress-text { font-size:0.85rem; color:#7f8c8d; margin-top:0.5rem; }
+        .chart-container { position:relative; height:350px; margin-top:1rem; }
+        .operators-table { width:100%; border-collapse:collapse; margin-top:1rem; }
+        .operators-table th { background:#f8f9fa; color:#2c3e50; padding:0.75rem; text-align:left; font-weight:600; font-size:0.9rem; border-bottom:1px solid #e1e8ed; }
+        .operators-table td { padding:0.75rem; border-bottom:1px solid #f1f3f4; font-size:0.9rem; }
+        .operators-table tbody tr:hover { background:#f8f9fa; }
+        .rank-badge { background:#0052CC; color:white; padding:0.25rem 0.5rem; border-radius:4px; font-size:0.8rem; font-weight:600; }
+        .rank-badge.gold { background:#f39c12; } .rank-badge.silver { background:#95a5a6; } .rank-badge.bronze { background:#e67e22; }
+        .alert { padding:1rem; margin-bottom:1rem; border-radius:6px; border-left:4px solid; font-size:0.9rem; }
+        .alert-info { background:#e8f4fd; border-color:#0052CC; color:#2c3e50; }
+        .alert-warning { background:#fef9e7; border-color:#f39c12; color:#2c3e50; }
+        .alert-danger { background:#fdedec; border-color:#e74c3c; color:#2c3e50; }
+        .alert-success { background:#eafaf1; border-color:#27ae60; color:#2c3e50; }
+        .dashboard-grid { display:grid; grid-template-columns:2fr 1fr; gap:2rem; margin-bottom:2rem; }
+        .operators-list { max-height:300px; overflow-y:auto; }
+        .operator-item { display:flex; justify-content:space-between; align-items:center; padding:0.75rem; border-bottom:1px solid #f1f3f4; background:white; }
+        .operator-item:hover { background:#f8f9fa; }
+        .delete-btn { background:#e74c3c; color:white; border:none; padding:0.25rem 0.5rem; border-radius:4px; cursor:pointer; font-size:0.8rem; }
+        .delete-btn:hover { background:#c0392b; }
+        .critical-banner { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:0.9rem 1rem; border-radius:10px; background:linear-gradient(90deg, rgba(231,76,60,0.12), rgba(231,76,60,0.06)); border:1px solid rgba(231,76,60,0.16); color:#7b1f1f; box-shadow:0 8px 20px rgba(231,76,60,0.06); margin-bottom:1rem; }
+        .critical-banner strong { font-weight:800; color:#7b1f1f; } .critical-banner small { color:#6b2a2a; opacity:0.95; }
+        .loading-spinner { display:inline-block; width:16px; height:16px; border:2px solid #f3f3f3; border-top:2px solid #0052CC; border-radius:50%; animation:spin 1s linear infinite; }
+        @keyframes spin { 0% { transform:rotate(0deg); } 100% { transform:rotate(360deg); } }
+        .connection-status { position:fixed; top:10px; right:10px; padding:0.5rem 1rem; border-radius:20px; font-size:0.8rem; font-weight:500; z-index:1000; display:flex; align-items:center; gap:0.5rem; }
+        .connection-status.connected { background:#27ae60; color:white; }
+        .connection-status.disconnected { background:#e74c3c; color:white; }
+        .connection-status.connecting { background:#f39c12; color:white; }
+        .form-grid-three { display:grid; grid-template-columns:1fr 1fr 1fr; gap:1.5rem; }
+        @media (max-width:768px) {
+            .header-content { flex-direction:column; text-align:center; gap:1rem; }
+            .nav-container { flex-wrap:wrap; }
+            .nav-button { flex:1; min-width:120px; text-align:center; }
+            .main-content { padding:1rem; }
+            .form-grid, .form-grid-three { grid-template-columns:1fr; }
+            .dashboard-grid { grid-template-columns:1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="connection-status connecting" id="connectionStatus">
+        <span class="loading-spinner"></span> Conectando...
+    </div>
+
+    <div class="header">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="logo">TP</div>
+                <div class="title-section">
+                    <h1>Sistema de Recuperación</h1>
+                    <h2>Área de Rebobinado - Control de Producción</h2>
+                </div>
+            </div>
+            <div class="time-info">
+                <div><strong>Turno:</strong> <span id="currentShift">-</span></div>
+                <div><strong>Hora:</strong> <span id="currentTime">-</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="navigation">
+        <div class="nav-container">
+            <button class="nav-button active" onclick="showPage('registro')">📝 Registro</button>
+            <button class="nav-button" onclick="showPage('dashboard')">📊 Dashboard</button>
+            <button class="nav-button" onclick="showPage('configuracion')">⚙️ Configuración</button>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div id="registroTopBar" style="max-width:1400px; margin: 0 auto 1rem auto;">
+            <div id="registroTopAlert" class="critical-banner" style="display:none;">
+                <div>
+                    <strong id="registroTopAlertTitle">🚨 ALERTA</strong>
+                    <div id="registroTopAlertText" style="margin-top:4px;"><small>Detalle de alerta aquí</small></div>
+                </div>
+                <div style="display:flex; gap:0.6rem; align-items:center;">
+                    <button class="btn btn-primary" onclick="exportToday()">📥 Exportar Hoy</button>
+                    <button class="btn btn-outline" onclick="exportAll()">📤 Exportar Histórico</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- REGISTRO -->
+        <div id="registro" class="page active">
+            <div class="form-grid">
+                <div class="card">
+                    <div class="card-header"><div class="card-icon">🎯</div><h3>Registro de Bobinas / Rollos</h3></div>
+
+                    <div class="form-group">
+                        <label>Operador</label>
+                        <select id="operadorBobinas"><option value="">Seleccionar operador...</option></select>
+                    </div>
+
+                    <div class="form-grid-three">
+                        <div class="form-group"><label>Bobinas Nuevas</label><input type="number" id="bobinasNuevas" min="0" value="0"></div>
+                        <div class="form-group"><label>Recuperadas</label><input type="number" id="bobinasRecuperadas" min="0" value="0"></div>
+                        <div class="form-group"><label>Rollos Enviados</label><input type="number" id="rollosEnviadosBobinas" min="0" value="0"></div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group"><label>Bobinas Basura</label><input type="number" id="bobinasBasura" min="0" value="0"></div>
+                        <div class="form-group"><label>Metros Recuperados (m)</label><input type="number" id="metrosRecuperados" min="0" value="0"></div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Medida</label>
+                            <select id="medidaBobinas"><option value="">Seleccionar medida...</option></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Turno (auto)</label>
+                            <input type="text" id="turnoBobinas" readonly value="">
+                        </div>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label>Comentarios Adicionales</label>
+                        <textarea id="comentariosBobinas" placeholder="Observaciones adicionales..." rows="3"></textarea>
+                    </div>
+
+                    <div>
+                        <button class="btn btn-primary" onclick="registerBobinas()">
+                            <span class="loading-spinner" id="spinnerBobinas" style="display:none;"></span>
+                            Registrar
+                        </button>
+                        <button class="btn btn-success" onclick="registerAndSave()">Registrar + Limpiar</button>
+                    </div>
+
+                    <div style="margin-top: 1rem; padding: 0.75rem; background: #f8f9fa; border-radius: 6px; font-size: 0.85rem; color: #7f8c8d;">
+                        <strong>Nota:</strong> El tipo de papel es siempre segundo grado (metros). Ahora incluye registro de rollos enviados.
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><div class="card-icon">🚚</div><h3>Preparación para Envío</h3></div>
+
+                    <div class="form-group">
+                        <label>Operador Preparador</label>
+                        <select id="operadorPreparador"><option value="">Seleccionar operador...</option></select>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Tipo de Envío</label>
+                            <select id="tipoEnvio">
+                                <option value="">Selecciona tipo...</option>
+                                <option value="bobinas">Bobinas</option>
+                                <option value="papel">Papel de Ajuste</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Destino (Envío)</label>
+                            <select id="destinoEnvio">
+                                <option value="">Selecciona destino...</option>
+                                <option value="Laminadora 24">Laminadora 24</option>
+                                <option value="Laminadora 25">Laminadora 25</option>
+                                <option value="Impresora 15">Impresora 15</option>
+                                <option value="Impresora 16">Impresora 16</option>
+                                <option value="Impresora 17">Impresora 17</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Cantidad Preparada</label>
+                            <input type="number" id="cantidadPreparada" min="0" value="0" placeholder="Cantidad">
+                        </div>
+                        <div class="form-group">
+                            <label>Rollos Enviados</label>
+                            <input type="number" id="rollosEnviadosPreparacion" min="0" value="0" placeholder="Número de rollos">
+                        </div>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Medida</label>
+                            <select id="medidaPreparacion"><option value="">Seleccionar medida...</option></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Referencia (opcional)</label>
+                            <input type="text" id="referenciaPreparacion" placeholder="Ref. (opcional)">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Comentarios Adicionales</label>
+                        <textarea id="comentariosEnvio" placeholder="Observaciones adicionales..." rows="3"></textarea>
+                    </div>
+
+                    <div>
+                        <button class="btn btn-primary" onclick="registerPreparacion()">
+                            <span class="loading-spinner" id="spinnerPreparacion" style="display:none;"></span>
+                            Registrar Preparación
+                        </button>
+                        <button class="btn btn-success" onclick="registerPreparacionAndSave()">Registrar + Limpiar</button>
+                    </div>
+
+                    <div style="margin-top: 1rem; padding: 0.75rem; background: #f8f9fa; border-radius: 6px; font-size: 0.85rem; color: #7f8c8d;">
+                        Estadística incluida en exportación: Prepararon, Recuperaron y Enviaron (incluyendo rollos).
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="totalBobinasHoy">0</div>
+                    <div class="stat-label">Bobinas Procesadas Hoy</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="totalMetrosHoy">0</div>
+                    <div class="stat-label">Metros Recuperados Hoy</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="eficienciaHoy">0%</div>
+                    <div class="stat-label">Eficiencia del Día</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="preparacionesHoy">0</div>
+                    <div class="stat-label">Preparaciones Hoy</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="rollosEnviadosHoy">0</div>
+                    <div class="stat-label">Rollos Enviados Hoy</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">⚠</div><h3>Alertas del Sistema</h3></div>
+                <div id="alertsContainer"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">📋</div><h3>Exportar Datos</h3></div>
+                <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+                    <button class="btn btn-primary" onclick="exportToday()">📊 Exportar Datos de Hoy</button>
+                    <button class="btn btn-outline" onclick="exportAll()">📈 Exportar Histórico + Análisis</button>
+                </div>
+                <div style="margin-top:1rem; padding:0.75rem; background:#e8f4fd; border-radius:6px; font-size:0.85rem; color:#2c3e50; border-left:4px solid #0052CC;">
+                    <strong>📋 Información:</strong> El archivo incluye registros, preparaciones, rollos enviados, gráficas y análisis estadístico completo.
+                </div>
+            </div>
+        </div>
+
+        <!-- DASHBOARD -->
+        <div id="dashboard" class="page">
+            <div class="card">
+                <div class="card-header"><div class="card-icon">🎯</div><h3>Progreso de Metas Mensuales</h3></div>
+                <div class="form-grid">
+                    <div>
+                        <label>Meta de Bobinas</label>
+                        <div class="progress-container">
+                            <div class="progress-bar"><div class="progress-fill" id="bobinasProgress" style="width:0%"></div></div>
+                            <div class="progress-text" id="bobinasProgressText">0 / 1000 (0%)</div>
+                        </div>
+                    </div>
+                    <div>
+                        <label>Meta de Metros Recuperados</label>
+                        <div class="progress-container">
+                            <div class="progress-bar"><div class="progress-fill" id="metrosProgress" style="width:0%"></div></div>
+                            <div class="progress-text" id="metrosProgressText">0 / 50000 (0%)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-grid">
+                <div class="card">
+                    <div class="card-header"><div class="card-icon">📈</div><h3>Tendencia de Producción (Últimos 7 Días)</h3></div>
+                    <div class="chart-container"><canvas id="productionChart"></canvas></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><div class="card-icon">👥</div><h3>Ranking de Operadores (Hoy)</h3></div>
+                    <div id="operatorRanking"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">📊</div><h3>Rendimiento por Operador (Últimos 7 Días)</h3></div>
+                <div class="chart-container"><canvas id="operatorChart"></canvas></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">🎯</div><h3>Preparaciones por Operador</h3></div>
+                <div class="form-grid">
+                    <div class="chart-container"><canvas id="preparationChart"></canvas></div>
+                    <div>
+                        <h4 style="margin-bottom:1rem; color:#2c3e50;">Top Preparadores</h4>
+                        <div id="topPreparadores"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">📏</div><h3>Distribución por Medida</h3></div>
+                <div class="chart-container"><canvas id="measureChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- CONFIGURACIÓN -->
+        <div id="configuracion" class="page">
+            <div class="card">
+                <div class="card-header"><div class="card-icon">🎯</div><h3>Configuración de Metas</h3></div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Meta Mensual (Bobinas)</label><input type="number" id="bobinasGoal" value="1000" min="1"></div>
+                    <div class="form-group"><label>Meta Mensual (Metros Recuperados)</label><input type="number" id="metrosGoal" value="50000" min="1"></div>
+                </div>
+                <div><button class="btn btn-success" onclick="saveGoals()">Guardar Metas</button></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">👥</div><h3>Gestión de Operadores</h3></div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Agregar Nuevo Operador</label><input type="text" id="newOperatorName" placeholder="Nombre completo del operador"></div>
+                    <div style="display:flex; align-items:end;"><button class="btn btn-primary" onclick="addOperator()">Agregar Operador</button></div>
+                </div>
+                <div><h4 style="margin:1.5rem 0 1rem 0; color:#2c3e50;">Operadores Actuales</h4><div class="operators-list" id="operatorsList"></div></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">📏</div><h3>Gestión de Medidas</h3></div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Nombre de la Medida</label><input type="text" id="newMeasureName" placeholder="Ej: 1000mm / 1m / 50cm"></div>
+                    <div class="form-group"><label>Tipo</label><select id="newMeasureType"><option value="bobinas">Bobinas</option><option value="papel">Papel de Ajuste</option></select></div>
+                </div>
+                <div style="margin-top:0.8rem;"><button class="btn btn-primary" onclick="addMeasure()">Agregar Medida</button></div>
+                <div style="margin-top:1rem;"><h4 style="margin-bottom:1rem; color:#2c3e50;">Medidas Disponibles</h4><div id="measuresList"></div></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><div class="card-icon">🗂</div><h3>Gestión de Datos</h3></div>
+                <div class="alert alert-warning"><strong>⚠️ Precaución:</strong> Estas acciones no se pueden deshacer. Se recomienda exportar los datos antes de limpiar.</div>
+                <div><button class="btn btn-warning" onclick="clearHistory()">Limpiar Histórico</button> <button class="btn btn-outline" onclick="exportAll()">Crear Respaldo</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variables globales
+        let productionData = [];
+        let preparationData = [];
+        let operators = [];
+        let measures = [];
+        let goals = { bobinas: 1000, metros: 50000 };
+        let charts = {};
+        let unsubscribes = [];
+
+        // Estado de conexión
+        function updateConnectionStatus(status) {
+            const statusEl = document.getElementById('connectionStatus');
+            statusEl.className = `connection-status ${status}`;
+            
+            switch(status) {
+                case 'connected':
+                    statusEl.innerHTML = '🟢 Conectado a Firebase';
+                    break;
+                case 'disconnected':
+                    statusEl.innerHTML = '🔴 Sin conexión';
+                    break;
+                case 'connecting':
+                    statusEl.innerHTML = '<span class="loading-spinner"></span> Conectando...';
+                    break;
+                case 'error':
+                    statusEl.innerHTML = '⚠️ Error de conexión';
+                    break;
+            }
+        }
+
+        // ========== FUNCIONES FIREBASE ==========
+        
+        // Cargar todos los datos
+        async function loadAllData() {
+            try {
+                updateConnectionStatus('connecting');
+                await Promise.all([
+                    loadProductionData(),
+                    loadPreparationData(),
+                    loadOperators(),
+                    loadMeasures(),
+                    loadGoals()
+                ]);
+                updateStats();
+                createCharts();
+                checkAlerts();
+                updateConnectionStatus('connected');
+            } catch (error) {
+                console.error('Error cargando datos:', error);
+                updateConnectionStatus('error');
+                alert('Error al cargar datos de Firebase. Revisa la consola.');
+            }
+        }
+
+        // Configurar listeners en tiempo real
+        function setupRealtimeListeners() {
+            try {
+                // Listener para datos de producción
+                const productionQuery = window.firestore.query(
+                    window.firestore.collection(window.db, 'production'),
+                    window.firestore.orderBy('timestamp', 'desc')
+                );
+                
+                const unsubProduction = window.firestore.onSnapshot(productionQuery, (snapshot) => {
+                    productionData = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data(),
+                        timestamp: doc.data().timestamp?.toDate?.()?.toISOString() || doc.data().timestamp
+                    }));
+                    updateStats();
+                    createCharts();
+                    checkAlerts();
+                });
+                
+                // Listener para preparaciones
+                const preparationQuery = window.firestore.query(
+                    window.firestore.collection(window.db, 'preparation'),
+                    window.firestore.orderBy('timestamp', 'desc')
+                );
+                
+                const unsubPreparation = window.firestore.onSnapshot(preparationQuery, (snapshot) => {
+                    preparationData = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data(),
+                        timestamp: doc.data().timestamp?.toDate?.()?.toISOString() || doc.data().timestamp
+                    }));
+                    updateStats();
+                    createCharts();
+                });
+
+                unsubscribes.push(unsubProduction, unsubPreparation);
+            } catch (error) {
+                console.error('Error configurando listeners:', error);
+            }
+        }
+
+        // Cargar datos de producción
+        async function loadProductionData() {
+            try {
+                const querySnapshot = await window.firestore.getDocs(
+                    window.firestore.query(
+                        window.firestore.collection(window.db, 'production'),
+                        window.firestore.orderBy('timestamp', 'desc')
+                    )
+                );
+                
+                productionData = querySnapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data(),
+                    timestamp: doc.data().timestamp?.toDate?.()?.toISOString() || doc.data().timestamp
+                }));
+            } catch (error) {
+                console.error('Error cargando producción:', error);
+                productionData = [];
+            }
+        }
+
+        // Cargar datos de preparación
+        async function loadPreparationData() {
+            try {
+                const querySnapshot = await window.firestore.getDocs(
+                    window.firestore.query(
+                        window.firestore.collection(window.db, 'preparation'),
+                        window.firestore.orderBy('timestamp', 'desc')
+                    )
+                );
+                
+                preparationData = querySnapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data(),
+                    timestamp: doc.data().timestamp?.toDate?.()?.toISOString() || doc.data().timestamp
+                }));
+            } catch (error) {
+                console.error('Error cargando preparaciones:', error);
+                preparationData = [];
+            }
+        }
+
+        // Cargar operadores
+        async function loadOperators() {
+            try {
+                const docRef = window.firestore.doc(window.db, 'config', 'operators');
+                const docSnap = await window.firestore.getDoc(docRef);
+                
+                if (docSnap.exists()) {
+                    operators = docSnap.data().list || [];
+                } else {
+                    operators = ['Juan Pérez', 'María García', 'Carlos López', 'Ana Martínez'];
+                    await saveOperators();
+                }
+                loadOperatorSelects();
+            } catch (error) {
+                console.error('Error cargando operadores:', error);
+                operators = ['Juan Pérez', 'María García', 'Carlos López', 'Ana Martínez'];
+                loadOperatorSelects();
+            }
+        }
+
+        // Guardar operadores
+        async function saveOperators() {
+            try {
+                await window.firestore.setDoc(
+                    window.firestore.doc(window.db, 'config', 'operators'),
+                    { list: operators, updatedAt: window.firestore.serverTimestamp() }
+                );
+            } catch (error) {
+                console.error('Error guardando operadores:', error);
+            }
+        }
+
+        // Cargar medidas
+        async function loadMeasures() {
+            try {
+                const docRef = window.firestore.doc(window.db, 'config', 'measures');
+                const docSnap = await window.firestore.getDoc(docRef);
+                
+                if (docSnap.exists()) {
+                    measures = docSnap.data().list || [];
+                } else {
+                    measures = [
+                        {name: '1 m', type: 'papel'},
+                        {name: '1000 mm', type: 'bobinas'}
+                    ];
+                    await saveMeasures();
+                }
+                loadMeasureSelects();
+                loadMeasuresList();
+            } catch (error) {
+                console.error('Error cargando medidas:', error);
+                measures = [{name: '1 m', type: 'papel'}, {name: '1000 mm', type: 'bobinas'}];
+                loadMeasureSelects();
+                loadMeasuresList();
+            }
+        }
+
+        // Guardar medidas
+        async function saveMeasures() {
+            try {
+                await window.firestore.setDoc(
+                    window.firestore.doc(window.db, 'config', 'measures'),
+                    { list: measures, updatedAt: window.firestore.serverTimestamp() }
+                );
+            } catch (error) {
+                console.error('Error guardando medidas:', error);
+            }
+        }
+
+        // Cargar metas
+        async function loadGoals() {
+            try {
+                const docRef = window.firestore.doc(window.db, 'config', 'goals');
+                const docSnap = await window.firestore.getDoc(docRef);
+                
+                if (docSnap.exists()) {
+                    goals = docSnap.data();
+                } else {
+                    goals = { bobinas: 1000, metros: 50000 };
+                    await saveGoalsToFirebase();
+                }
+                
+                document.getElementById('bobinasGoal').value = goals.bobinas;
+                document.getElementById('metrosGoal').value = goals.metros;
+                updateProgress();
+            } catch (error) {
+                console.error('Error cargando metas:', error);
+                goals = { bobinas: 1000, metros: 50000 };
+            }
+        }
+
+        // Guardar metas
+        async function saveGoalsToFirebase() {
+            try {
+                await window.firestore.setDoc(
+                    window.firestore.doc(window.db, 'config', 'goals'),
+                    { ...goals, updatedAt: window.firestore.serverTimestamp() }
+                );
+            } catch (error) {
+                console.error('Error guardando metas:', error);
+            }
+        }
+
+        // ========== FUNCIONES DE INTERFAZ ==========
+        
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTime();
+            setInterval(updateTime, 1000);
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+        });
+
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-button').forEach(b => b.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            
+            // Marcar botón activo
+            const clickedButton = event?.target;
+            if (clickedButton) clickedButton.classList.add('active');
+            
+            if (pageId === 'dashboard') {
+                setTimeout(createCharts, 100);
+            }
+        }
+
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = now.toLocaleTimeString('es-ES');
+            const turno = getCurrentShift();
+            document.getElementById('currentShift').textContent = turno;
+            const turnoInput = document.getElementById('turnoBobinas');
+            if (turnoInput) turnoInput.value = turno;
+        }
+
+        function getCurrentShift() {
+            const h = new Date().getHours();
+            if (h >= 6 && h < 14) return 'Turno 1 (06:00-14:00)';
+            if (h >= 14 && h < 22) return 'Turno 2 (14:00-22:00)';
+            return 'Fuera de turno';
+        }
+
+        // ========== GESTIÓN DE OPERADORES ==========
+        
+        function loadOperatorSelects() {
+            const selects = ['operadorBobinas', 'operadorPreparador'];
+            selects.forEach(id => {
+                const sel = document.getElementById(id);
+                if (!sel) return;
+                sel.innerHTML = '<option value="">Seleccionar operador...</option>';
+                operators.forEach(op => {
+                    sel.innerHTML += `<option value="${op}">${op}</option>`;
+                });
+            });
+            
+            // Actualizar lista en configuración
+            const list = document.getElementById('operatorsList');
+            if (list) {
+                list.innerHTML = '';
+                operators.forEach(op => {
+                    list.innerHTML += `
+                        <div class="operator-item">
+                            <span><strong>${op}</strong></span>
+                            <button class="delete-btn" onclick="removeOperator('${op}')">Eliminar</button>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        async function addOperator() {
+            const name = document.getElementById('newOperatorName').value.trim();
+            if (!name) {
+                alert('Ingresa un nombre válido');
+                return;
+            }
+            if (operators.includes(name)) {
+                alert('Este operador ya existe');
+                return;
+            }
+            
+            operators.push(name);
+            await saveOperators();
+            document.getElementById('newOperatorName').value = '';
+            loadOperatorSelects();
+            alert('Operador agregado correctamente');
+        }
+
+        async function removeOperator(name) {
+            if (!confirm(`¿Eliminar al operador "${name}"?`)) return;
+            
+            operators = operators.filter(o => o !== name);
+            await saveOperators();
+            loadOperatorSelects();
+            alert('Operador eliminado');
+        }
+
+        // ========== GESTIÓN DE MEDIDAS ==========
+        
+        function loadMeasureSelects() {
+            const selBob = document.getElementById('medidaBobinas');
+            const selPrep = document.getElementById('medidaPreparacion');
+            
+            if (selBob) selBob.innerHTML = '<option value="">Seleccionar medida...</option>';
+            if (selPrep) selPrep.innerHTML = '<option value="">Seleccionar medida...</option>';
+            
+            measures.forEach(m => {
+                const val = encodeURIComponent(JSON.stringify(m));
+                const option = `<option value="${val}">${m.name} (${m.type})</option>`;
+                if (selBob) selBob.innerHTML += option;
+                if (selPrep) selPrep.innerHTML += option;
+            });
+        }
+
+        function loadMeasuresList() {
+            const container = document.getElementById('measuresList');
+            if (!container) return;
+            
+            container.innerHTML = '';
+            if (measures.length === 0) {
+                container.innerHTML = '<p style="color:#7f8c8d;">No hay medidas definidas.</p>';
+            } else {
+                measures.forEach((m, idx) => {
+                    container.innerHTML += `
+                        <div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0;border-bottom:1px solid #f1f3f4;">
+                            <div><strong>${m.name}</strong> <small style="color:#7f8c8d">(${m.type})</small></div>
+                            <button class="delete-btn" onclick="removeMeasure(${idx})">Eliminar</button>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        async function addMeasure() {
+            const name = document.getElementById('newMeasureName').value.trim();
+            const type = document.getElementById('newMeasureType').value;
+            
+            if (!name) {
+                alert('Ingresa el nombre de la medida');
+                return;
+            }
+            
+            const exists = measures.some(m => 
+                m.name.toLowerCase() === name.toLowerCase() && m.type === type
+            );
+            
+            if (exists) {
+                alert('Esta medida ya existe para ese tipo');
+                return;
+            }
+            
+            measures.push({ name, type });
+            await saveMeasures();
+            document.getElementById('newMeasureName').value = '';
+            loadMeasureSelects();
+            loadMeasuresList();
+            alert('Medida agregada correctamente');
+        }
+
+        async function removeMeasure(idx) {
+            if (!confirm('¿Eliminar esta medida?')) return;
+            
+            measures.splice(idx, 1);
+            await saveMeasures();
+            loadMeasureSelects();
+            loadMeasuresList();
+            alert('Medida eliminada');
+        }
+
+        // ========== REGISTRO DE DATOS ==========
+        
+        async function registerBobinas() {
+            const spinner = document.getElementById('spinnerBobinas');
+            const button = event?.target;
+            
+            try {
+                if (spinner) spinner.style.display = 'inline-block';
+                if (button) button.disabled = true;
+
+                const operador = document.getElementById('operadorBobinas').value;
+                const bobinasNuevas = parseInt(document.getElementById('bobinasNuevas').value) || 0;
+                const bobinasRecuperadas = parseInt(document.getElementById('bobinasRecuperadas').value) || 0;
+                const bobinasBasura = parseInt(document.getElementById('bobinasBasura').value) || 0;
+                const metrosRecuperados = parseInt(document.getElementById('metrosRecuperados').value) || 0;
+                const rollosEnviados = parseInt(document.getElementById('rollosEnviadosBobinas').value) || 0;
+                const comentarios = document.getElementById('comentariosBobinas').value;
+                const medidaValue = document.getElementById('medidaBobinas').value;
+                const turno = getCurrentShift();
+
+                if (!operador) {
+                    alert('Por favor selecciona un operador');
+                    return false;
+                }
+
+                let medida = null;
+                if (medidaValue) {
+                    try {
+                        medida = JSON.parse(decodeURIComponent(medidaValue));
+                    } catch (e) {
+                        medida = null;
+                    }
+                }
+
+                const record = {
+                    timestamp: window.firestore.serverTimestamp(),
+                    tipo: 'bobinas',
+                    operador,
+                    bobinasNuevas,
+                    bobinasRecuperadas,
+                    bobinasBasura,
+                    metrosRecuperados,
+                    rollosEnviados,
+                    comentarios,
+                    turno,
+                    medida,
+                    createdAt: new Date().toISOString()
+                };
+
+                await window.firestore.addDoc(
+                    window.firestore.collection(window.db, 'production'),
+                    record
+                );
+
+                alert('Registro guardado correctamente');
+                return true;
+
+            } catch (error) {
+                console.error('Error guardando registro:', error);
+                alert('Error al guardar el registro. Intenta nuevamente.');
+                return false;
+            } finally {
+                if (spinner) spinner.style.display = 'none';
+                if (button) button.disabled = false;
+            }
+        }
+
+        async function registerAndSave() {
+            const success = await registerBobinas();
+            if (success) clearBobinasForm();
+        }
+
+        function clearBobinasForm() {
+            document.getElementById('operadorBobinas').value = '';
+            document.getElementById('bobinasNuevas').value = '0';
+            document.getElementById('bobinasRecuperadas').value = '0';
+            document.getElementById('bobinasBasura').value = '0';
+            document.getElementById('metrosRecuperados').value = '0';
+            document.getElementById('rollosEnviadosBobinas').value = '0';
+            document.getElementById('comentariosBobinas').value = '';
+            document.getElementById('medidaBobinas').value = '';
+        }
+
+        async function registerPreparacion() {
+            const spinner = document.getElementById('spinnerPreparacion');
+            const button = event?.target;
+            
+            try {
+                if (spinner) spinner.style.display = 'inline-block';
+                if (button) button.disabled = true;
+
+                const operador = document.getElementById('operadorPreparador').value;
+                const tipoEnvio = document.getElementById('tipoEnvio').value;
+                const destino = document.getElementById('destinoEnvio').value;
+                const cantidad = parseInt(document.getElementById('cantidadPreparada').value) || 0;
+                const rollosEnviados = parseInt(document.getElementById('rollosEnviadosPreparacion').value) || 0;
+                const comentarios = document.getElementById('comentariosEnvio').value;
+                const medidaValue = document.getElementById('medidaPreparacion').value;
+                const referencia = document.getElementById('referenciaPreparacion').value;
+                const turno = getCurrentShift();
+
+                if (!operador || !tipoEnvio || !destino) {
+                    alert('Por favor completa todos los campos requeridos');
+                    return false;
+                }
+
+                let medida = null;
+                if (medidaValue) {
+                    try {
+                        medida = JSON.parse(decodeURIComponent(medidaValue));
+                    } catch (e) {
+                        medida = null;
+                    }
+                }
+
+                const record = {
+                    timestamp: window.firestore.serverTimestamp(),
+                    operador,
+                    tipoEnvio,
+                    destino,
+                    cantidad,
+                    rollosEnviados,
+                    comentarios,
+                    turno,
+                    medida,
+                    referencia,
+                    createdAt: new Date().toISOString()
+                };
+
+                await window.firestore.addDoc(
+                    window.firestore.collection(window.db, 'preparation'),
+                    record
+                );
+
+                alert('Preparación registrada correctamente');
+                return true;
+
+            } catch (error) {
+                console.error('Error guardando preparación:', error);
+                alert('Error al guardar la preparación. Intenta nuevamente.');
+                return false;
+            } finally {
+                if (spinner) spinner.style.display = 'none';
+                if (button) button.disabled = false;
+            }
+        }
+
+        async function registerPreparacionAndSave() {
+            const success = await registerPreparacion();
+            if (success) clearPreparacionForm();
+        }
+
+        function clearPreparacionForm() {
+            document.getElementById('operadorPreparador').value = '';
+            document.getElementById('tipoEnvio').value = '';
+            document.getElementById('destinoEnvio').value = '';
+            document.getElementById('cantidadPreparada').value = '0';
+            document.getElementById('rollosEnviadosPreparacion').value = '0';
+            document.getElementById('comentariosEnvio').value = '';
+            document.getElementById('medidaPreparacion').value = '';
+            document.getElementById('referenciaPreparacion').value = '';
+        }
+
+        // ========== METAS ==========
+        
+        async function saveGoals() {
+            goals.bobinas = parseInt(document.getElementById('bobinasGoal').value) || goals.bobinas;
+            goals.metros = parseInt(document.getElementById('metrosGoal').value) || goals.metros;
+            
+            await saveGoalsToFirebase();
+            updateProgress();
+            createCharts();
+            alert('Metas guardadas correctamente');
+        }
+
+        function updateProgress() {
+            const currentMonth = new Date().getMonth();
+            const currentYear = new Date().getFullYear();
+            
+            const monthData = productionData.filter(r => {
+                const recordDate = new Date(r.timestamp);
+                return recordDate.getMonth() === currentMonth && recordDate.getFullYear() === currentYear;
+            });
+            
+            const totalBobinas = monthData.reduce((s, r) => 
+                s + (r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0), 0
+            );
+            const totalMetros = monthData.reduce((s, r) => s + (r.metrosRecuperados || 0), 0);
+            
+            const bobPerc = Math.min((totalBobinas / goals.bobinas) * 100, 100);
+            const metrosPerc = Math.min((totalMetros / goals.metros) * 100, 100);
+            
+            document.getElementById('bobinasProgress').style.width = bobPerc + '%';
+            document.getElementById('metrosProgress').style.width = metrosPerc + '%';
+            document.getElementById('bobinasProgressText').textContent = 
+                `${totalBobinas.toLocaleString()} / ${goals.bobinas.toLocaleString()} (${bobPerc.toFixed(1)}%)`;
+            document.getElementById('metrosProgressText').textContent = 
+                `${totalMetros.toLocaleString()} / ${goals.metros.toLocaleString()} (${metrosPerc.toFixed(1)}%)`;
+        }
+
+        // ========== ESTADÍSTICAS ==========
+        
+        function updateStats() {
+            const today = new Date().toDateString();
+            const todayData = productionData.filter(r => 
+                new Date(r.timestamp).toDateString() === today
+            );
+            const todayPreparations = preparationData.filter(r => 
+                new Date(r.timestamp).toDateString() === today
+            );
+
+            const totalBobinasHoy = todayData.reduce((s, r) => 
+                s + (r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0), 0
+            );
+            const totalMetrosHoy = todayData.reduce((s, r) => s + (r.metrosRecuperados || 0), 0);
+            const totalBobinasRecuperadas = todayData.reduce((s, r) => s + (r.bobinasRecuperadas || 0), 0);
+            const eficiencia = totalBobinasHoy > 0 ? 
+                ((totalBobinasRecuperadas / totalBobinasHoy) * 100).toFixed(1) : 0;
+            
+            // Calcular rollos enviados hoy
+            const totalRollosHoy = todayData.reduce((s, r) => s + (r.rollosEnviados || 0), 0) + 
+                                   todayPreparations.reduce((s, r) => s + (r.rollosEnviados || 0), 0);
+
+            document.getElementById('totalBobinasHoy').textContent = totalBobinasHoy.toLocaleString();
+            document.getElementById('totalMetrosHoy').textContent = totalMetrosHoy.toLocaleString();
+            document.getElementById('eficienciaHoy').textContent = eficiencia + '%';
+            document.getElementById('preparacionesHoy').textContent = todayPreparations.length;
+            document.getElementById('rollosEnviadosHoy').textContent = totalRollosHoy.toLocaleString();
+
+            updateOperatorRanking();
+            updateProgress();
+        }
+
+        function updateOperatorRanking() {
+            const today = new Date().toDateString();
+            const todayData = productionData.filter(r => 
+                new Date(r.timestamp).toDateString() === today
+            );
+            
+            const operatorStats = {};
+            todayData.forEach(record => {
+                if (!operatorStats[record.operador]) {
+                    operatorStats[record.operador] = { bobinas: 0, metros: 0, recuperadas: 0, rollos: 0 };
+                }
+                operatorStats[record.operador].bobinas += (record.bobinasNuevas || 0) + (record.bobinasRecuperadas || 0);
+                operatorStats[record.operador].metros += (record.metrosRecuperados || 0);
+                operatorStats[record.operador].recuperadas += (record.bobinasRecuperadas || 0);
+                operatorStats[record.operador].rollos += (record.rollosEnviados || 0);
+            });
+
+            const sorted = Object.entries(operatorStats).sort((a, b) => 
+                (b[1].metros + b[1].recuperadas) - (a[1].metros + a[1].recuperadas)
+            );
+            
+            const container = document.getElementById('operatorRanking');
+            if (!container) return;
+            
+            container.innerHTML = '';
+            if (sorted.length === 0) {
+                container.innerHTML = '<p style="text-align:center; color:#7f8c8d; padding:2rem;">No hay registros del día de hoy</p>';
+            } else {
+                let html = '<table class="operators-table"><tbody>';
+                sorted.forEach(([op, stats], idx) => {
+                    const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
+                    html += `<tr>
+                        <td><span class="rank-badge ${rankClass}">#${idx + 1}</span></td>
+                        <td><strong>${op}</strong></td>
+                        <td>${stats.bobinas}</td>
+                        <td>${stats.metros.toLocaleString()}m</td>
+                        <td>${stats.rollos} rollos</td>
+                    </tr>`;
+                });
+                html += '</tbody></table>';
+                container.innerHTML = html;
+            }
+        }
+
+        // ========== ALERTAS ==========
+        
+        function checkAlerts() {
+            const today = new Date().toDateString();
+            const todayData = productionData.filter(r => 
+                new Date(r.timestamp).toDateString() === today
+            );
+            
+            const totalBobinas = todayData.reduce((s, r) => 
+                s + (r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0), 0
+            );
+            const totalMetros = todayData.reduce((s, r) => s + (r.metrosRecuperados || 0), 0);
+            
+            const dailyBobinasGoal = Math.ceil(goals.bobinas / 30);
+            const dailyMetrosGoal = Math.ceil(goals.metros / 30);
+
+            const alertsContainer = document.getElementById('alertsContainer');
+            const registroTop = document.getElementById('registroTopAlert');
+            const alertTitle = document.getElementById('registroTopAlertTitle');
+            const alertText = document.getElementById('registroTopAlertText');
+
+            if (!alertsContainer || !registroTop || !alertTitle || !alertText) return;
+
+            alertsContainer.innerHTML = '';
+            alertText.innerHTML = '';
+            let hasProblem = false;
+
+            if (totalBobinas < dailyBobinasGoal) {
+                hasProblem = true;
+                const faltan = dailyBobinasGoal - totalBobinas;
+                alertsContainer.innerHTML += `
+                    <div class="alert alert-danger">
+                        <strong>🚨 ALERTA CRÍTICA DE PRODUCCIÓN:</strong> 
+                        Bobinas hoy ${totalBobinas} / Meta ${dailyBobinasGoal} → Faltan ${faltan}.
+                    </div>
+                `;
+                alertText.innerHTML += `<small>Bobinas: <strong>${totalBobinas}</strong> / ${dailyBobinasGoal} → Faltan <strong>${faltan}</strong></small><br/>`;
+            }
+
+            if (totalMetros < dailyMetrosGoal) {
+                hasProblem = true;
+                const faltanM = dailyMetrosGoal - totalMetros;
+                alertsContainer.innerHTML += `
+                    <div class="alert alert-danger">
+                        <strong>🚨 ALERTA CRÍTICA DE RECUPERACIÓN:</strong> 
+                        Metros hoy ${totalMetros.toLocaleString()} / Meta ${dailyMetrosGoal.toLocaleString()} → Faltan ${faltanM.toLocaleString()}.
+                    </div>
+                `;
+                alertText.innerHTML += `<small>Metros: <strong>${totalMetros.toLocaleString()}</strong> / ${dailyMetrosGoal.toLocaleString()} → Faltan <strong>${faltanM.toLocaleString()}</strong></small>`;
+            }
+
+            if (!hasProblem) {
+                alertsContainer.innerHTML = `
+                    <div class="alert alert-success">
+                        <strong>✅ Sistema Funcionando Correctamente</strong><br> 
+                        Todas las métricas están dentro de los parámetros esperados.
+                    </div>
+                `;
+                alertText.innerHTML = `<small>Todo en orden: metas diarias dentro de parámetros</small>`;
+            }
+
+            // Mostrar banner siempre
+            registroTop.style.display = 'flex';
+            alertTitle.textContent = hasProblem ? '🚨 ALERTA CRÍTICA' : '✅ PRODUCCIÓN EN VERDE';
+
+            // Notificación si hay problema
+            if (hasProblem && Notification.permission === 'granted') {
+                new Notification('Alerta Tetra Pak - Recuperación', {
+                    body: 'Atención: métricas por debajo del umbral. Revisa el dashboard.'
+                });
+            }
+        }
+
+        // ========== GRÁFICAS ==========
+        
+        function createCharts() {
+            createProductionChart();
+            createOperatorChart();
+            createPreparationChart();
+            createMeasureChart();
+        }
+
+        function createProductionChart() {
+            const ctx = document.getElementById('productionChart');
+            if (!ctx) return;
+            
+            const last7 = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                last7.push(d.toDateString());
+            }
+            
+            const dailyBobinas = last7.map(date => 
+                productionData.filter(r => new Date(r.timestamp).toDateString() === date)
+                    .reduce((s, r) => s + (r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0), 0)
+            );
+            
+            const dailyMetros = last7.map(date => 
+                productionData.filter(r => new Date(r.timestamp).toDateString() === date)
+                    .reduce((s, r) => s + (r.metrosRecuperados || 0), 0)
+            );
+            
+            const labels = last7.map(date => 
+                new Date(date).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })
+            );
+            
+            if (charts.production) charts.production.destroy();
+            charts.production = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Bobinas Procesadas',
+                            data: dailyBobinas,
+                            borderColor: '#0052CC',
+                            backgroundColor: 'rgba(0,82,204,0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'Metros Recuperados',
+                            data: dailyMetros,
+                            borderColor: '#27ae60',
+                            backgroundColor: 'rgba(39,174,96,0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function createOperatorChart() {
+            const ctx = document.getElementById('operatorChart');
+            if (!ctx) return;
+            
+            const last7 = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                last7.push(d.toDateString());
+            }
+            
+            const operatorData = {};
+            operators.forEach(op => {
+                operatorData[op] = last7.map(date => 
+                    productionData.filter(r => 
+                        new Date(r.timestamp).toDateString() === date && r.operador === op
+                    ).reduce((s, r) => s + (r.metrosRecuperados || 0), 0)
+                );
+            });
+            
+            const labels = last7.map(date => 
+                new Date(date).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })
+            );
+            
+            const colors = ['#0052CC', '#27ae60', '#f39c12', '#e74c3c', '#9b59b6', '#1abc9c'];
+            const datasets = Object.entries(operatorData).map(([op, data], i) => ({
+                label: op,
+                data,
+                borderColor: colors[i % colors.length],
+                backgroundColor: colors[i % colors.length] + '20',
+                borderWidth: 2,
+                fill: false,
+                tension: 0.1
+            }));
+            
+            if (charts.operator) charts.operator.destroy();
+            charts.operator = new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Metros Recuperados por Operador'
+                        }
+                    }
+                }
+            });
+        }
+
+        function createPreparationChart() {
+            const ctx = document.getElementById('preparationChart');
+            if (!ctx) return;
+            
+            const operatorPreparations = {};
+            preparationData.forEach(r => {
+                if (!operatorPreparations[r.operador]) {
+                    operatorPreparations[r.operador] = { bobinas: 0, papel: 0, total: 0, rollos: 0 };
+                }
+                if (r.tipoEnvio === 'bobinas') {
+                    operatorPreparations[r.operador].bobinas += r.cantidad || 0;
+                } else if (r.tipoEnvio === 'papel') {
+                    operatorPreparations[r.operador].papel += r.cantidad || 0;
+                }
+                operatorPreparations[r.operador].total += r.cantidad || 0;
+                operatorPreparations[r.operador].rollos += r.rollosEnviados || 0;
+            });
+            
+            const names = Object.keys(operatorPreparations);
+            const bobData = names.map(n => operatorPreparations[n].bobinas);
+            const papData = names.map(n => operatorPreparations[n].papel);
+            
+            if (charts.preparation) charts.preparation.destroy();
+            charts.preparation = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: names,
+                    datasets: [
+                        {
+                            label: 'Bobinas Preparadas',
+                            data: bobData,
+                            backgroundColor: '#0052CC',
+                            borderColor: '#003d82',
+                            borderWidth: 1
+                        },
+                        {
+                            label: 'Papel de Ajuste (m)',
+                            data: papData,
+                            backgroundColor: '#27ae60',
+                            borderColor: '#1e8449',
+                            borderWidth: 1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Preparaciones por Operador'
+                        }
+                    }
+                }
+            });
+            
+            updateTopPreparadores();
+        }
+
+        function createMeasureChart() {
+            const ctx = document.getElementById('measureChart');
+            if (!ctx) return;
+            
+            const counts = {};
+            
+            // Contar de datos de producción
+            productionData.forEach(r => {
+                if (r.medida && r.medida.name) {
+                    const key = `${r.medida.name} (${r.medida.type})`;
+                    counts[key] = (counts[key] || 0) + ((r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0));
+                }
+            });
+            
+            // Contar de preparaciones
+            preparationData.forEach(r => {
+                if (r.medida && r.medida.name) {
+                    const key = `${r.medida.name} (${r.medida.type})`;
+                    counts[key] = (counts[key] || 0) + (r.cantidad || 0);
+                }
+            });
+            
+            const labels = Object.keys(counts);
+            const values = labels.map(l => counts[l]);
+            
+            if (charts.measure) charts.measure.destroy();
+            charts.measure = new Chart(ctx, {
+                type: labels.length > 8 ? 'bar' : 'pie',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Uso por Medida',
+                        data: values,
+                        backgroundColor: [
+                            '#0052CC', '#27ae60', '#f39c12', '#e74c3c', 
+                            '#9b59b6', '#1abc9c', '#34495e', '#e67e22'
+                        ],
+                        borderColor: '#ffffff',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right'
+                        },
+                        title: {
+                            display: true,
+                            text: 'Distribución por Medida (bobinas y papel)'
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTopPreparadores() {
+            const container = document.getElementById('topPreparadores');
+            if (!container) return;
+            
+            const opPrep = {};
+            preparationData.forEach(r => {
+                if (!opPrep[r.operador]) {
+                    opPrep[r.operador] = { bobinas: 0, papel: 0, total: 0, rollos: 0 };
+                }
+                if (r.tipoEnvio === 'bobinas') {
+                    opPrep[r.operador].bobinas += r.cantidad || 0;
+                } else if (r.tipoEnvio === 'papel') {
+                    opPrep[r.operador].papel += r.cantidad || 0;
+                }
+                opPrep[r.operador].total += r.cantidad || 0;
+                opPrep[r.operador].rollos += r.rollosEnviados || 0;
+            });
+            
+            const sorted = Object.entries(opPrep)
+                .sort((a, b) => b[1].total - a[1].total)
+                .slice(0, 5);
+            
+            if (sorted.length === 0) {
+                container.innerHTML = '<p style="color:#7f8c8d; text-align:center;">No hay datos de preparaciones</p>';
+                return;
+            }
+            
+            let html = '<table class="operators-table"><tbody>';
+            sorted.forEach(([op, s], idx) => {
+                const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
+                html += `<tr>
+                    <td><span class="rank-badge ${rankClass}">#${idx + 1}</span></td>
+                    <td><strong>${op}</strong></td>
+                    <td>${s.bobinas} bob.</td>
+                    <td>${s.papel}m papel</td>
+                    <td>${s.rollos} rollos</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+
+        // ========== EXPORTACIÓN ==========
+        
+        function exportToday() {
+            const today = new Date().toDateString();
+            const todayProduction = productionData.filter(r => 
+                new Date(r.timestamp).toDateString() === today
+            );
+            const todayPreparation = preparationData.filter(r => 
+                new Date(r.timestamp).toDateString() === today
+            );
+            
+            if (todayProduction.length === 0 && todayPreparation.length === 0) {
+                alert('No hay datos del día de hoy para exportar');
+                return;
+            }
+            
+            exportToExcel(todayProduction, todayPreparation, 'hoy');
+        }
+
+        function exportAll() {
+            if (productionData.length === 0 && preparationData.length === 0) {
+                alert('No hay datos para exportar');
+                return;
+            }
+            exportToExcel(productionData, preparationData, 'historico');
+        }
+
+        function formatFileTimestamp() {
+            const d = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+        }
+
+        function exportToExcel(prodData, prepData, type = 'historico') {
+            const productionRows = prodData.map(r => ({
+                'Fecha': new Date(r.timestamp).toLocaleDateString('es-ES'),
+                'Hora': new Date(r.timestamp).toLocaleTimeString('es-ES'),
+                'Turno': r.turno,
+                'Operador': r.operador,
+                'Bobinas Nuevas': r.bobinasNuevas || 0,
+                'Bobinas Recuperadas': r.bobinasRecuperadas || 0,
+                'Bobinas Basura': r.bobinasBasura || 0,
+                'Metros Recuperados': r.metrosRecuperados || 0,
+                'Rollos Enviados': r.rollosEnviados || 0,
+                'Medida': r.medida ? `${r.medida.name} (${r.medida.type})` : '',
+                'Comentarios': r.comentarios || ''
+            }));
+
+            const preparationRows = prepData.map(r => ({
+                'Fecha': new Date(r.timestamp).toLocaleDateString('es-ES'),
+                'Hora': new Date(r.timestamp).toLocaleTimeString('es-ES'),
+                'Turno': r.turno,
+                'Operador': r.operador,
+                'Tipo de Envío': r.tipoEnvio,
+                'Destino': r.destino,
+                'Cantidad': r.cantidad,
+                'Rollos Enviados': r.rollosEnviados || 0,
+                'Medida': r.medida ? `${r.medida.name} (${r.medida.type})` : '',
+                'Referencia': r.referencia || '',
+                'Comentarios': r.comentarios || ''
+            }));
+
+            const analysisData = generateAnalysis(prodData, prepData);
+            const wb = XLSX.utils.book_new();
+            
+            const ws1 = XLSX.utils.json_to_sheet(productionRows);
+            XLSX.utils.book_append_sheet(wb, ws1, 'Registros');
+            
+            const ws2 = XLSX.utils.json_to_sheet(preparationRows);
+            XLSX.utils.book_append_sheet(wb, ws2, 'Preparaciones');
+            
+            const ws3 = XLSX.utils.json_to_sheet(analysisData.summary);
+            XLSX.utils.book_append_sheet(wb, ws3, 'Análisis General');
+            
+            const ws4 = XLSX.utils.json_to_sheet(analysisData.operatorPerformance);
+            XLSX.utils.book_append_sheet(wb, ws4, 'Rendimiento Operadores');
+            
+            const ws5 = XLSX.utils.json_to_sheet(analysisData.chartData);
+            XLSX.utils.book_append_sheet(wb, ws5, 'Datos Gráficas');
+
+            const filename = type === 'hoy' ? 
+                `recuperacion_tetra_pak_${formatFileTimestamp()}.xlsx` : 
+                `recuperacion_tetra_pak_historico_${formatFileTimestamp()}.xlsx`;
+                
+            XLSX.writeFile(wb, filename);
+            alert('Archivo exportado: ' + filename);
+        }
+
+        function generateAnalysis(prodData, prepData) {
+            const totalBobinas = prodData.reduce((s, r) => 
+                s + (r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0), 0
+            );
+            const totalMetros = prodData.reduce((s, r) => s + (r.metrosRecuperados || 0), 0);
+            const totalBobinasRec = prodData.reduce((s, r) => s + (r.bobinasRecuperadas || 0), 0);
+            const totalBobinasBasura = prodData.reduce((s, r) => s + (r.bobinasBasura || 0), 0);
+            const totalPreparaciones = prepData.length;
+            const totalRollosProduccion = prodData.reduce((s, r) => s + (r.rollosEnviados || 0), 0);
+            const totalRollosPreparacion = prepData.reduce((s, r) => s + (r.rollosEnviados || 0), 0);
+            const totalRollos = totalRollosProduccion + totalRollosPreparacion;
+
+            const summary = [
+                { 'Métrica': 'Total Bobinas Procesadas', 'Valor': totalBobinas, 'Unidad': 'unidades' },
+                { 'Métrica': 'Total Metros Recuperados', 'Valor': totalMetros, 'Unidad': 'metros' },
+                { 'Métrica': 'Total Bobinas Recuperadas', 'Valor': totalBobinasRec, 'Unidad': 'unidades' },
+                { 'Métrica': 'Total Bobinas Basura', 'Valor': totalBobinasBasura, 'Unidad': 'unidades' },
+                { 'Métrica': 'Total Rollos Enviados', 'Valor': totalRollos, 'Unidad': 'rollos' },
+                { 'Métrica': 'Eficiencia de Recuperación', 'Valor': totalBobinas > 0 ? ((totalBobinasRec / totalBobinas) * 100).toFixed(2) : 0, 'Unidad': '%' },
+                { 'Métrica': 'Total Preparaciones', 'Valor': totalPreparaciones, 'Unidad': 'envíos' },
+                { 'Métrica': 'Promedio Metros/Día', 'Valor': Math.round(totalMetros / 7), 'Unidad': 'metros' },
+                { 'Métrica': 'Promedio Bobinas/Día', 'Valor': Math.round(totalBobinas / 7), 'Unidad': 'unidades' },
+                { 'Métrica': 'Promedio Rollos/Día', 'Valor': Math.round(totalRollos / 7), 'Unidad': 'rollos' },
+                { 'Métrica': 'Meta Mensual Bobinas', 'Valor': goals.bobinas, 'Unidad': 'unidades' },
+                { 'Métrica': 'Meta Mensual Metros', 'Valor': goals.metros, 'Unidad': 'metros' },
+                { 'Métrica': 'Progreso Meta Bobinas', 'Valor': goals.bobinas > 0 ? ((totalBobinas / goals.bobinas) * 100).toFixed(2) : 0, 'Unidad': '%' },
+                { 'Métrica': 'Progreso Meta Metros', 'Valor': goals.metros > 0 ? ((totalMetros / goals.metros) * 100).toFixed(2) : 0, 'Unidad': '%' }
+            ];
+
+            const operatorStats = {};
+            prodData.forEach(r => {
+                if (!operatorStats[r.operador]) {
+                    operatorStats[r.operador] = {
+                        bobinasNuevas: 0, bobinasRecuperadas: 0, bobinasBasura: 0,
+                        metrosRecuperados: 0, registros: 0, rollosEnviados: 0
+                    };
+                }
+                operatorStats[r.operador].bobinasNuevas += r.bobinasNuevas || 0;
+                operatorStats[r.operador].bobinasRecuperadas += r.bobinasRecuperadas || 0;
+                operatorStats[r.operador].bobinasBasura += r.bobinasBasura || 0;
+                operatorStats[r.operador].metrosRecuperados += r.metrosRecuperados || 0;
+                operatorStats[r.operador].rollosEnviados += r.rollosEnviados || 0;
+                operatorStats[r.operador].registros += 1;
+            });
+            
+            prepData.forEach(r => {
+                if (!operatorStats[r.operador]) {
+                    operatorStats[r.operador] = {
+                        bobinasNuevas: 0, bobinasRecuperadas: 0, bobinasBasura: 0,
+                        metrosRecuperados: 0, registros: 0, rollosEnviados: 0
+                    };
+                }
+                if (!operatorStats[r.operador].preparaciones) {
+                    operatorStats[r.operador].preparaciones = 0;
+                    operatorStats[r.operador].bobinasPreparadas = 0;
+                    operatorStats[r.operador].papelPreparado = 0;
+                }
+                operatorStats[r.operador].preparaciones += 1;
+                operatorStats[r.operador].rollosEnviados += r.rollosEnviados || 0;
+                if (r.tipoEnvio === 'bobinas') {
+                    operatorStats[r.operador].bobinasPreparadas += r.cantidad || 0;
+                } else if (r.tipoEnvio === 'papel') {
+                    operatorStats[r.operador].papelPreparado += r.cantidad || 0;
+                }
+            });
+
+            const operatorPerformance = Object.entries(operatorStats).map(([op, s]) => ({
+                'Operador': op,
+                'Bobinas Nuevas': s.bobinasNuevas,
+                'Bobinas Recuperadas': s.bobinasRecuperadas,
+                'Bobinas Basura': s.bobinasBasura,
+                'Metros Recuperados': s.metrosRecuperados,
+                'Rollos Enviados': s.rollosEnviados,
+                'Eficiencia (%)': s.bobinasNuevas + s.bobinasRecuperadas > 0 ? 
+                    ((s.bobinasRecuperadas / (s.bobinasNuevas + s.bobinasRecuperadas)) * 100).toFixed(2) : 0,
+                'Preparaciones': s.preparaciones || 0,
+                'Bobinas Preparadas': s.bobinasPreparadas || 0,
+                'Papel Preparado (m)': s.papelPreparado || 0,
+                'Registros Totales': s.registros,
+                'Promedio Metros/Registro': s.registros > 0 ? Math.round(s.metrosRecuperados / s.registros) : 0,
+                'Promedio Rollos/Registro': s.registros > 0 ? Math.round(s.rollosEnviados / s.registros) : 0
+            }));
+
+            const last7 = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                last7.push(d.toDateString());
+            }
+            
+            const chartData = last7.map(date => {
+                const dayData = prodData.filter(r => new Date(r.timestamp).toDateString() === date);
+                const dayPrep = prepData.filter(r => new Date(r.timestamp).toDateString() === date);
+                const bob = dayData.reduce((s, r) => s + (r.bobinasNuevas || 0) + (r.bobinasRecuperadas || 0), 0);
+                const met = dayData.reduce((s, r) => s + (r.metrosRecuperados || 0), 0);
+                const rollosProd = dayData.reduce((s, r) => s + (r.rollosEnviados || 0), 0);
+                const rollosPrep = dayPrep.reduce((s, r) => s + (r.rollosEnviados || 0), 0);
+                return {
+                    'Fecha': new Date(date).toLocaleDateString('es-ES'),
+                    'Día': new Date(date).toLocaleDateString('es-ES', { weekday: 'long' }),
+                    'Bobinas Procesadas': bob,
+                    'Metros Recuperados': met,
+                    'Rollos Enviados': rollosProd + rollosPrep,
+                    'Preparaciones': dayPrep.length,
+                    'Eficiencia (%)': bob > 0 ? ((dayData.reduce((s, r) => s + (r.bobinasRecuperadas || 0), 0) / bob) * 100).toFixed(2) : 0
+                };
+            });
+
+            return { summary, operatorPerformance, chartData };
+        }
+
+        // ========== LIMPIAR HISTÓRICO ==========
+        
+        async function clearHistory() {
+            if (!confirm('¿Estás seguro de limpiar todo el histórico? Esta acción no se puede deshacer.')) {
+                return;
+            }
+            
+            try {
+                // Crear respaldo antes de limpiar
+                if (productionData.length > 0 || preparationData.length > 0) {
+                    exportToExcel(productionData, preparationData, 'backup_' + Date.now());
+                }
+                
+                // Limpiar colecciones en Firebase
+                const productionSnapshot = await window.firestore.getDocs(
+                    window.firestore.collection(window.db, 'production')
+                );
+                const preparationSnapshot = await window.firestore.getDocs(
+                    window.firestore.collection(window.db, 'preparation')
+                );
+                
+                const deletePromises = [];
+                
+                productionSnapshot.docs.forEach(doc => {
+                    deletePromises.push(window.firestore.deleteDoc(doc.ref));
+                });
+                
+                preparationSnapshot.docs.forEach(doc => {
+                    deletePromises.push(window.firestore.deleteDoc(doc.ref));
+                });
+                
+                await Promise.all(deletePromises);
+                
+                // Limpiar datos locales
+                productionData = [];
+                preparationData = [];
+                
+                updateStats();
+                updateProgress();
+                createCharts();
+                checkAlerts();
+                
+                alert('Histórico limpiado correctamente (se creó respaldo).');
+                
+            } catch (error) {
+                console.error('Error limpiando histórico:', error);
+                alert('Error al limpiar el histórico. Revisa la consola.');
+            }
+        }
+
+        // Cleanup al cerrar la página
+        window.addEventListener('beforeunload', () => {
+            unsubscribes.forEach(unsubscribe => unsubscribe());
+        });
+    </script>
+</body>
+</html>
